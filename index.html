@@ -93,14 +93,7 @@
     position: relative;
   }
 
-  /* Responsive: mobile direct view removes frame */
-  @media (max-width: 480px) {
-    body { background: var(--bg); }
-    .stage { padding: 0; height: 100dvh; }
-    .phone-slot { height: 100%; width: 100%; aspect-ratio: auto; }
-    .phone-frame { border: none; border-radius: 0; box-shadow: none; }
-    .demo-panel, .demo-toggle-btn { display: none !important; }
-  }
+  /* Responsive layouts (compact / phone portrait): see D222 block after .demo-check-row */
 
   /* Header Bar */
   .app-header {
@@ -465,6 +458,87 @@
     justify-content: space-between;
     font-size: 13px;
     padding: 4px 0;
+  }
+
+  /* D222: compact screens (phones, small tablets) — floating button + bottom drawer */
+  .demo-fab, .demo-drawer-backdrop, .split-tabs, .demo-panel-close { display: none; }
+  @media (max-width: 900px), (max-height: 500px) {
+    .demo-toggle-btn { display: none !important; }
+    .stage { padding: 8px; gap: 0; height: 100dvh; }
+    .phones-wrap { gap: 12px; }
+    /* Phone laid out at its real size, then zoomed to fit (set by fitPhones) */
+    .phone-slot {
+      width: 390px; height: 844px; max-width: none; aspect-ratio: auto;
+      flex-shrink: 0; zoom: var(--phone-zoom, 1);
+    }
+    .split-active .phone-slot { height: 868px; }
+    .phone-frame { flex: 1; min-height: 0; height: auto; }
+
+    .demo-panel, .demo-panel.collapsed {
+      display: block;
+      position: fixed; left: 0; right: 0; bottom: 0;
+      width: auto; max-width: 520px; margin: 0 auto;
+      max-height: 78dvh;
+      border-radius: 18px 18px 0 0;
+      padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+      z-index: 210;
+      transform: translateY(105%);
+      visibility: hidden;
+      transition: transform 0.22s ease, visibility 0.22s;
+    }
+    body.drawer-open .demo-panel { transform: none; visibility: visible; }
+    body.drawer-open .demo-drawer-backdrop {
+      display: block; position: fixed; inset: 0;
+      background: rgba(30, 46, 62, 0.35); z-index: 200;
+    }
+    .demo-panel-close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; border-radius: 50%;
+      border: none; background: var(--bg-sub); color: var(--text);
+      font-size: 16px; cursor: pointer; margin-left: 8px;
+    }
+    .demo-select, .demo-btn { font-size: 15px; padding: 10px 12px; }
+    .demo-check-row { font-size: 15px; padding: 8px 0; }
+
+    .demo-fab {
+      display: flex; align-items: center; justify-content: center;
+      position: fixed; z-index: 190;
+      width: 64px; height: 36px; border-radius: 18px;
+      background: #1E2E3E; color: #FFFFFF;
+      font-family: var(--font); font-size: 14px; font-weight: 700; letter-spacing: 0.02em;
+      border: none; padding: 0; cursor: pointer;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      box-shadow: 0 6px 18px rgba(30, 46, 62, 0.28);
+      transition: left 0.18s ease, top 0.18s ease;
+    }
+    .demo-fab.dragging { transition: none; }
+    body.drawer-open .demo-fab { display: none; }
+  }
+
+  /* Phone held upright: no frame, app fills the screen; split view uses tabs */
+  @media (max-width: 480px) {
+    body { background: var(--bg); }
+    .stage { padding: 0; }
+    .phones-wrap { width: 100%; flex-direction: column; gap: 0; }
+    .phone-slot, .split-active .phone-slot {
+      zoom: 1; width: 100%; height: auto; flex: 1; min-height: 0;
+    }
+    .phone-frame { border: none; border-radius: 0; box-shadow: none; }
+    .split-active .phone-label { display: none; }
+    .split-active .split-tabs {
+      display: flex; align-items: center; gap: 6px; width: 100%;
+      padding: 8px 10px 6px; border-bottom: 1px solid var(--border);
+      background: var(--bg); flex-shrink: 0;
+    }
+    .split-tab {
+      border: 1px solid var(--border); background: var(--bg-sub); color: var(--text);
+      border-radius: 16px; padding: 6px 14px; font-size: 14px; font-weight: 600;
+      font-family: var(--font); cursor: pointer;
+    }
+    .split-tab.active { background: var(--primary); border-color: var(--primary); }
+    .split-hint { margin-left: auto; font-size: 12px; color: var(--text-sub); text-align: right; line-height: 1.2; }
+    .split-active.tab-primary .phone-slot[data-wrap="secondary"],
+    .split-active.tab-secondary .phone-slot[data-wrap="primary"] { display: none; }
   }
 
   /* Stage 2: Home, Charging, Prompts, Modals */
@@ -926,6 +1000,8 @@
   <div class="phones-wrap" id="phonesWrap"></div>
   <aside class="demo-panel" id="demoPanel"></aside>
 </div>
+<div class="demo-drawer-backdrop" id="demoDrawerBackdrop"></div>
+<button class="demo-fab" id="demoFab" type="button"></button>
 
 <script src="data.js"></script>
 <script>
@@ -5103,7 +5179,7 @@
     const push = phoneRuntime[slot].pushBanner;
     const labelText = slot === 'primary' ? 'Seller / Primary' : 'Buyer / Secondary';
     return `
-      <div class="phone-slot">
+      <div class="phone-slot" data-wrap="${slot}">
         <div class="phone-label">${labelText}</div>
         <div class="phone-frame" data-slot="${slot}">
           ${push ? `<div class="push-banner" data-action="click-push-banner" data-slot="${slot}">🔔 ${push.text}</div>` : ''}
@@ -5133,7 +5209,10 @@
     panel.innerHTML = `
       <div class="demo-panel-header">
         <span class="demo-panel-title">Demo Control Panel</span>
-        <span class="subtext" style="font-size:12px;">${DAL.today()}</span>
+        <span style="display:flex;align-items:center;">
+          <span class="subtext" style="font-size:12px;">${DAL.today()}</span>
+          <button class="demo-panel-close" id="panelCloseBtn" type="button" aria-label="${DAL.t('panel.close')}">✕</button>
+        </span>
       </div>
 
       <div class="demo-group">
@@ -5194,7 +5273,17 @@
     });
     const phonesWrap = document.getElementById('phonesWrap');
     phonesWrap.classList.toggle('split-active', !!uiState.splitView);
-    let html = renderPhone('primary');
+    const splitTab = uiState.splitTab === 'secondary' ? 'secondary' : 'primary';
+    phonesWrap.classList.toggle('tab-primary', splitTab === 'primary');
+    phonesWrap.classList.toggle('tab-secondary', splitTab === 'secondary');
+    let html = '';
+    if (uiState.splitView) {
+      html += `<div class="split-tabs">
+        ${['primary', 'secondary'].map(s => `<button type="button" class="split-tab ${s === splitTab ? 'active' : ''}" data-split-tab="${s}">${DAL.t('panel.split_tab.' + s)}</button>`).join('')}
+        <span class="split-hint">${DAL.t('panel.split_hint')}</span>
+      </div>`;
+    }
+    html += renderPhone('primary');
     if (uiState.splitView) {
       html += renderPhone('secondary');
     }
@@ -5204,7 +5293,87 @@
       if (m && savedScroll[s] !== undefined) m.scrollTop = savedScroll[s];
     });
     renderDemoPanel();
+    fitPhones();
   }
+
+  // =========================================================================
+  // D222: compact screens — zoom phones to fit, floating button, bottom drawer
+  // =========================================================================
+  const COMPACT_MQ = window.matchMedia('(max-width: 900px), (max-height: 500px)');
+  const PORTRAIT_MQ = window.matchMedia('(max-width: 480px)');
+
+  function fitPhones() {
+    const wrap = document.getElementById('phonesWrap');
+    if (!COMPACT_MQ.matches || PORTRAIT_MQ.matches) {
+      wrap.style.removeProperty('--phone-zoom');
+      return;
+    }
+    const stage = document.getElementById('stage');
+    const cs = getComputedStyle(stage);
+    const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const n = uiState.splitView ? 2 : 1;
+    const slotH = uiState.splitView ? 868 : 844;
+    const gap = 12;
+    const z = Math.min(1, availH / slotH, (availW - gap * (n - 1)) / (390 * n));
+    wrap.style.setProperty('--phone-zoom', String(Math.max(0.2, z)));
+  }
+
+  function setDrawer(open) {
+    document.body.classList.toggle('drawer-open', !!open);
+  }
+
+  const fab = document.getElementById('demoFab');
+  const FAB_W = 64, FAB_H = 36, FAB_MARGIN = 10;
+  function placeFab() {
+    const pos = uiState.fabPos || { side: 'right', y: 0.7 };
+    const maxY = window.innerHeight - FAB_H - FAB_MARGIN;
+    const y = Math.min(maxY, Math.max(FAB_MARGIN, pos.y * window.innerHeight));
+    const x = pos.side === 'left' ? FAB_MARGIN : window.innerWidth - FAB_W - FAB_MARGIN;
+    fab.style.left = x + 'px';
+    fab.style.top = y + 'px';
+  }
+  fab.textContent = DAL.t('panel.fab');
+  fab.setAttribute('aria-label', DAL.t('panel.open'));
+  let fabDrag = null;
+  fab.addEventListener('pointerdown', (e) => {
+    fabDrag = { x0: e.clientX, y0: e.clientY, left0: fab.offsetLeft, top0: fab.offsetTop, moved: false };
+    fab.setPointerCapture(e.pointerId);
+  });
+  fab.addEventListener('pointermove', (e) => {
+    if (!fabDrag) return;
+    const dx = e.clientX - fabDrag.x0, dy = e.clientY - fabDrag.y0;
+    if (!fabDrag.moved && Math.hypot(dx, dy) < 6) return;
+    fabDrag.moved = true;
+    fab.classList.add('dragging');
+    fab.style.left = Math.min(window.innerWidth - FAB_W, Math.max(0, fabDrag.left0 + dx)) + 'px';
+    fab.style.top = Math.min(window.innerHeight - FAB_H, Math.max(0, fabDrag.top0 + dy)) + 'px';
+  });
+  function endFabDrag(e) {
+    if (!fabDrag) return;
+    const moved = fabDrag.moved;
+    fabDrag = null;
+    fab.classList.remove('dragging');
+    if (!moved) return;
+    fabJustDragged = true;
+    setTimeout(() => { fabJustDragged = false; }, 350);
+    const centerX = fab.offsetLeft + FAB_W / 2;
+    uiState.fabPos = {
+      side: centerX < window.innerWidth / 2 ? 'left' : 'right',
+      y: fab.offsetTop / window.innerHeight
+    };
+    saveUiState(uiState);
+    placeFab();
+  }
+  let fabJustDragged = false;
+  // Open on click (not pointerup): a touch's follow-up click would otherwise land on the backdrop and close it
+  fab.addEventListener('click', () => { if (!fabJustDragged) setDrawer(true); });
+  fab.addEventListener('pointerup', endFabDrag);
+  fab.addEventListener('pointercancel', endFabDrag);
+  document.getElementById('demoDrawerBackdrop').addEventListener('click', () => setDrawer(false));
+
+  window.addEventListener('resize', () => { placeFab(); fitPhones(); });
+  placeFab();
 
   // =========================================================================
   // 4. EVENT DELEGATION
@@ -6286,6 +6455,7 @@
 
   document.addEventListener('change', (e) => {
     if (e.target.id === 'panelSwitchUser') {
+      setDrawer(false);
       uiState.activeUserId = e.target.value;
       uiState.phoneTabs.primary = 'home';
       uiState.phoneSubscreens.primary = null;
@@ -6300,11 +6470,13 @@
       saveUiState(uiState);
       render();
     } else if (e.target.id === 'panelSplitView') {
+      setDrawer(false);
       uiState.splitView = e.target.checked;
       saveUiState(uiState);
       render();
     } else if (e.target.id === 'panelPromptSelect') {
       if (e.target.value) {
+        setDrawer(false);
         phoneRuntime.primary.forcedPromptKey = e.target.value;
         e.target.value = '';
         render();
@@ -6317,6 +6489,17 @@
   });
 
   document.addEventListener('click', (e) => {
+    const splitTabBtn = e.target.closest('[data-split-tab]');
+    if (splitTabBtn) {
+      uiState.splitTab = splitTabBtn.dataset.splitTab;
+      saveUiState(uiState);
+      render();
+      return;
+    }
+    if (e.target.closest('#panelCloseBtn')) {
+      setDrawer(false);
+      return;
+    }
     if (e.target.id === 'demoToggleBtn') {
       uiState.panelCollapsed = !uiState.panelCollapsed;
       saveUiState(uiState);
@@ -6337,6 +6520,7 @@
       }
     } else if (e.target.id === 'panelSimCharge') {
       if (phoneRuntime.primary.chargingSim) return;
+      setDrawer(false);
       const bat = DAL.getActiveBattery(uiState.activeUserId);
       if (!bat) {
         showToast('primary', 'No active battery.');
@@ -6362,6 +6546,7 @@
         }
       }, 3000);
     } else if (e.target.id === 'panelCompleteCheck') {
+      setDrawer(false);
       const res = DAL.completeWorkshopCheck(uiState.activeUserId);
       if (!res.ok) {
         showToast('primary', res.msg);
